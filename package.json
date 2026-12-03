@@ -1,0 +1,46 @@
+{
+  "name": "makhzani",
+  "productName": "مخزني",
+  "version": "1.0.0",
+  "description": "تطبيق عربي لإدارة المخزون والأصناف والأسعار",
+  "main": "main.js",
+  "author": "Arixx",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux AppImage"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "com.arixx.makhzani",
+    "productName": "مخزني",
+    "artifactName": "Makhzani-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.html",
+      "styles.css",
+      "app.js",
+      "main.js",
+      "icon.svg",
+      "manifest.json",
+      "icons/**/*"
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "icon": "icons/icon-512.png",
+      "synopsis": "تطبيق عربي لإدارة المخزون",
+      "description": "تطبيق عربي لإدارة أصناف المخزون بالصور وسعرين، مع حفظ محلي ونسخ احتياطي.",
+      "syncDesktopName": true
+    }
+  },
+  "desktopName": "makhzani.desktop"
+}

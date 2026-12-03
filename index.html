@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d6b5a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="مخزني">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>مخزني — مدير المخزون</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"></path>
+            <path d="m3 7.5 9 4.5 9-4.5M12 12v9"></path>
+            <path d="m7.5 5.25 9 4.5"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>مخزني</h1>
+          <p>مدير المخزون الخاص بك</p>
+        </div>
+      </div>
+
+      <nav class="top-actions" aria-label="أدوات عامة">
+        <button class="icon-btn" id="settingsBtn" type="button" title="الإعدادات" aria-label="الإعدادات">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button class="icon-btn" id="themeBtn" type="button" title="تبديل المظهر" aria-label="تبديل المظهر">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+        <button class="ghost-btn" id="exportBtn" type="button">تصدير نسخة</button>
+        <button class="ghost-btn" id="importBtn" type="button">استيراد</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+        <button class="primary-btn" id="addBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          إضافة صنف
+        </button>
+      </nav>
+    </header>
+
+    <section class="stats" id="stats" aria-label="ملخص المخزون"></section>
+
+    <section class="toolbar" aria-label="البحث والترتيب">
+      <label class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input type="search" id="searchInput" placeholder="ابحث عن صنف أو تصنيف أو ملاحظة..." autocomplete="off">
+      </label>
+      <div class="select-box dropdown" id="categoryDropdown">
+        <span class="select-label">التصنيف</span>
+        <button type="button" class="dropdown-toggle" id="categoryToggle" aria-haspopup="listbox" aria-expanded="false">
+          <span class="dropdown-value" id="categoryValue">الكل</span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <ul class="dropdown-menu" id="categoryMenu" role="listbox" aria-label="التصنيف" hidden></ul>
+      </div>
+      <div class="select-box dropdown" id="sortDropdown">
+        <span class="select-label">الترتيب</span>
+        <button type="button" class="dropdown-toggle" id="sortToggle" aria-haspopup="listbox" aria-expanded="false">
+          <span class="dropdown-value" id="sortValue">الأحدث إضافة</span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <ul class="dropdown-menu" id="sortMenu" role="listbox" aria-label="الترتيب" hidden></ul>
+      </div>
+      <span class="result-count" id="resultCount"></span>
+    </section>
+
+    <main>
+      <section class="grid" id="itemsGrid" aria-label="الأصناف"></section>
+      <div class="empty-state" id="emptyState" hidden>
+        <div class="empty-art" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/><path d="M8 9.5 17 14"/></svg>
+        </div>
+        <h2>لا توجد أصناف بعد</h2>
+        <p>ابدأ بإضافة أول صنف مع صورة وسعري الجملة والمفرد.</p>
+        <button class="primary-btn" id="emptyAddBtn" type="button">إضافة أول صنف</button>
+      </div>
+    </main>
+
+    <footer class="footer">بياناتك محفوظة على هذا الجهاز فقط — لا يتم إرسالها إلى أي خدمة.</footer>
+  </div>
+
+  <dialog class="modal" id="itemDialog" aria-labelledby="itemDialogTitle">
+    <form id="itemForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="itemDialogTitle">إضافة صنف</h2>
+        <button class="icon-btn close-btn" type="button" data-close="itemDialog" aria-label="إغلاق">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field field-full">
+            <span>اسم الصنف <em>*</em></span>
+            <input type="text" name="name" id="fieldName" required maxlength="120" placeholder="مثال: حليب كامل الدسم">
+          </label>
+          <label class="field">
+            <span>الكمية</span>
+            <input type="number" name="quantity" id="fieldQuantity" min="0" step="any" value="1">
+          </label>
+          <div class="field">
+            <label for="fieldCategory">التصنيف</label>
+            <input type="text" name="category" id="fieldCategory" maxlength="60" placeholder="مثال: مواد غذائية">
+            <div class="category-chips" id="categoryChips" hidden></div>
+          </div>
+          <label class="field" id="price1Field">
+            <span>سعر الجملة</span>
+            <input type="number" name="price1" id="fieldPrice1" min="0" step="any" placeholder="0.00">
+          </label>
+          <label class="field" id="price2Field">
+            <span>سعر المفرد</span>
+            <input type="number" name="price2" id="fieldPrice2" min="0" step="any" placeholder="0.00">
+          </label>
+          <label class="field field-full">
+            <span>ملاحظات</span>
+            <textarea name="note" id="fieldNote" rows="2" maxlength="400" placeholder="أي تفاصيل إضافية..."></textarea>
+          </label>
+        </div>
+
+        <div class="photo-editor">
+          <div class="photo-preview" id="photoPreview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+            <span>لا توجد صورة</span>
+          </div>
+          <div class="photo-actions">
+            <strong>صورة الصنف</strong>
+            <p>اختر صورة من جهازك، وسيتم تصغيرها تلقائياً لتوفير المساحة.</p>
+            <label class="ghost-btn file-label" for="imageInput">اختيار صورة</label>
+            <input type="file" id="imageInput" accept="image/*" hidden>
+            <button class="text-btn" id="removeImageBtn" type="button" hidden>إزالة الصورة</button>
+          </div>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button class="ghost-btn" type="button" data-close="itemDialog">إلغاء</button>
+        <button class="primary-btn" type="submit" id="saveBtn">حفظ الصنف</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal modal-small" id="settingsDialog" aria-labelledby="settingsTitle">
+    <form id="settingsForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="settingsTitle">الإعدادات</h2>
+        <button class="icon-btn close-btn" type="button" data-close="settingsDialog" aria-label="إغلاق">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="form-grid">
+          <label class="field field-full">
+            <span>رمز العملة</span>
+            <input type="text" id="settingCurrency" maxlength="12" placeholder="د.ع">
+          </label>
+          <label class="field">
+            <span>اسم السعر الأول</span>
+            <input type="text" id="settingPrice1" maxlength="30" placeholder="سعر الجملة">
+          </label>
+          <label class="field">
+            <span>اسم السعر الثاني</span>
+            <input type="text" id="settingPrice2" maxlength="30" placeholder="سعر المفرد">
+          </label>
+        </div>
+        <p class="hint">يمكنك تغيير اسمي السعرين ليناسبا طريقة استخدامك، مثل «سعر الجملة» و«سعر المفرد»، أو «سعر القطعة» و«سعر العلبة».</p>
+      </div>
+      <footer class="modal-foot">
+        <button class="ghost-btn" type="button" data-close="settingsDialog">إلغاء</button>
+        <button class="primary-btn" type="submit">حفظ الإعدادات</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="modal modal-small" id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="modal-body confirm-body">
+      <h2 id="confirmTitle">تأكيد</h2>
+      <p id="confirmMessage"></p>
+    </div>
+    <footer class="modal-foot">
+      <button class="ghost-btn" type="button" data-close="confirmDialog">إلغاء</button>
+      <button class="danger-btn" type="button" id="confirmOk">تأكيد</button>
+    </footer>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
