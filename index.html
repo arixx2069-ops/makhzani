@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="مخزني">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="format-detection" content="telephone=no">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
   <title>مخزني — مدير المخزون</title>
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -41,6 +41,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
         <button class="ghost-btn" id="exportBtn" type="button">تصدير نسخة</button>
+        <button class="ghost-btn" id="pdfBtn" type="button">استيراد PDF</button>
         <button class="ghost-btn" id="importBtn" type="button">استيراد</button>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
         <button class="primary-btn" id="addBtn" type="button">
@@ -73,7 +74,22 @@
         </button>
         <ul class="dropdown-menu" id="sortMenu" role="listbox" aria-label="الترتيب" hidden></ul>
       </div>
+      <div class="bulk-tools" id="bulkTools">
+        <button class="ghost-btn" id="selectModeBtn" type="button">تحديد</button>
+        <button class="danger-btn" id="deleteAllBtn" type="button">حذف الكل</button>
+      </div>
       <span class="result-count" id="resultCount"></span>
+    </section>
+
+    <section class="selection-bar" id="selectionBar" aria-label="تحديد الأصناف" hidden>
+      <label class="selection-toggle">
+        <input type="checkbox" id="selectAllItems">
+        <span>تحديد الكل</span>
+      </label>
+      <strong class="selection-count" id="selectionCount">0 محدد</strong>
+      <span class="selection-hint">اضغط على الأصناف لتحديدها</span>
+      <button class="ghost-btn" id="cancelSelectionBtn" type="button">إلغاء</button>
+      <button class="danger-btn" id="deleteSelectedBtn" type="button" disabled>حذف المحدد</button>
     </section>
 
     <main>
@@ -181,6 +197,66 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="pdfDialog" aria-labelledby="pdfDialogTitle">
+    <form id="pdfForm" method="dialog">
+      <header class="modal-head">
+        <h2 id="pdfDialogTitle">استيراد أسعار من PDF</h2>
+        <button class="icon-btn close-btn" type="button" data-close="pdfDialog" aria-label="إغلاق">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </header>
+      <div class="modal-body">
+        <div class="pdf-pick">
+          <div>
+            <strong>اختر ملفي الأسعار (جملة + مفرد)</strong>
+            <p>اضغط “اختيار PDF” واختر ملف الجملة، ثم اضغطه مرة أخرى واختر ملف المفرد. (بعض الهواتف مثل شاومي قد لا تسمح باختيار ملفين معاً — لذلك الإضافة واحدة تلو الأخرى تعمل هنا.) يُكتشف النوع تلقائياً من الاسم ويمكن تعديله تحت كل ملف. بعد ذلك استورد.</p>
+          </div>
+          <label class="ghost-btn file-label" for="pdfFileInput">اختيار PDF</label>
+          <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" multiple hidden>
+        </div>
+
+        <div class="pdf-file-list" id="pdfFileList" hidden></div>
+        <p class="hint" id="pdfStatus" role="status" aria-live="polite" hidden></p>
+
+        <div class="pdf-preview" id="pdfPreviewWrap" hidden>
+          <div class="pdf-preview-head">
+            <div>
+              <strong id="pdfPreviewCount">0 صنف</strong>
+              <p id="pdfPreviewHint"></p>
+            </div>
+            <label class="pdf-check-all">
+              <input type="checkbox" id="pdfCheckAll" checked>
+              <span>تحديد الكل</span>
+            </label>
+          </div>
+          <div class="pdf-table-wrap">
+            <table class="pdf-table">
+              <thead>
+                <tr>
+                  <th><span class="sr-only">تحديد</span></th>
+                  <th>اسم الصنف</th>
+                  <th>الكمية</th>
+                  <th id="pdfPrice1Head">سعر الجملة</th>
+                  <th id="pdfPrice2Head">سعر المفرد</th>
+                </tr>
+              </thead>
+              <tbody id="pdfPreviewBody"></tbody>
+            </table>
+          </div>
+          <fieldset class="pdf-mode">
+            <legend>طريقة الاستيراد</legend>
+            <label><input type="radio" name="pdfImportMode" value="merge" checked> تحديث الأسعار والكميات وإضافة الجديد</label>
+            <label><input type="radio" name="pdfImportMode" value="new"> إضافة الأصناف الجديدة فقط</label>
+          </fieldset>
+        </div>
+      </div>
+      <footer class="modal-foot">
+        <button class="ghost-btn" type="button" data-close="pdfDialog">إلغاء</button>
+        <button class="primary-btn" type="button" id="pdfApplyBtn" disabled>استيراد الأصناف</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog class="modal modal-small" id="confirmDialog" aria-labelledby="confirmTitle">
     <div class="modal-body confirm-body">
       <h2 id="confirmTitle">تأكيد</h2>
@@ -193,6 +269,8 @@
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="vendor/pdfjs/pdf.min.js"></script>
+  <script src="pdf-import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

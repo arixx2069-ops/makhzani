@@ -15,13 +15,18 @@ const state = {
   settings: { ...DEFAULT_SETTINGS },
   query: '',
   category: 'الكل',
-  sort: 'newest'
+  sort: 'newest',
+  selectionMode: false,
+  selectedIds: new Set()
 };
 
 let editingId = null;
 let pendingImage = null;
 let confirmResolver = null;
 let toastTimer = null;
+let pdfFiles = [];
+let pdfMerged = [];
+let pdfBusy = false;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 
@@ -274,6 +279,95 @@ function selectSort(value) {
   renderItems();
 }
 
+function updateSelectionUI() {
+  const bar = $('#selectionBar');
+  if (!bar) return;
+
+  if (!state.items.length) {
+    state.selectionMode = false;
+    state.selectedIds.clear();
+  }
+
+  const visible = visibleItems();
+  const selected = state.items.filter((item) => state.selectedIds.has(item.id));
+  const selectedVisible = visible.filter((item) => state.selectedIds.has(item.id));
+  const selectAll = $('#selectAllItems');
+
+  bar.hidden = !state.selectionMode;
+  $('#selectModeBtn').hidden = state.selectionMode;
+  $('#deleteAllBtn').disabled = state.items.length === 0;
+  $('#selectionCount').textContent = `${formatNumber(selected.length)} محدد`;
+  $('#deleteSelectedBtn').disabled = selected.length === 0;
+
+  if (selectAll) {
+    selectAll.checked = visible.length > 0 && selectedVisible.length === visible.length;
+    selectAll.indeterminate = selectedVisible.length > 0 && selectedVisible.length < visible.length;
+  }
+}
+
+function setSelectionMode(enabled) {
+  state.selectionMode = Boolean(enabled);
+  if (!state.selectionMode) state.selectedIds.clear();
+  renderItems();
+}
+
+function setItemSelected(id, selected) {
+  if (selected) state.selectedIds.add(id);
+  else state.selectedIds.delete(id);
+
+  const card = [...document.querySelectorAll('.item-card')]
+    .find((entry) => entry.dataset.id === id);
+  if (card) card.classList.toggle('selected', selected);
+
+  updateSelectionUI();
+}
+
+async function deleteSelectedItems() {
+  const ids = [...state.selectedIds];
+  if (!ids.length) return;
+
+  const confirmed = await askConfirm(
+    `هل تريد حذف ${formatNumber(ids.length)} صنفاً محدداً نهائياً؟ لا يمكن التراجع إلا من نسخة احتياطية.`
+  );
+  if (!confirmed) return;
+
+  const previous = state.items;
+  state.items = state.items.filter((item) => !state.selectedIds.has(item.id));
+  if (!persistItems()) {
+    state.items = previous;
+    renderAll();
+    return;
+  }
+
+  state.selectionMode = false;
+  state.selectedIds.clear();
+  renderAll();
+  toast(`تم حذف ${formatNumber(ids.length)} صنف.`);
+}
+
+async function deleteAllItems() {
+  const count = state.items.length;
+  if (!count) return;
+
+  const confirmed = await askConfirm(
+    `هل تريد حذف جميع الأصناف (${formatNumber(count)}) نهائياً؟ لا يمكن التراجع إلا من نسخة احتياطية.`
+  );
+  if (!confirmed) return;
+
+  const previous = state.items;
+  state.items = [];
+  if (!persistItems()) {
+    state.items = previous;
+    renderAll();
+    return;
+  }
+
+  state.selectionMode = false;
+  state.selectedIds.clear();
+  renderAll();
+  toast('تم حذف كل الأصناف من المخزون.');
+}
+
 function priceLabels() {
   $('#price1Field > span').textContent = state.settings.price1;
   $('#price2Field > span').textContent = state.settings.price2;
@@ -300,11 +394,16 @@ function itemCard(item) {
     ? 'لا يوجد فرق'
     : `ربح الوحدة ${formatMoney(unitProfit)}`;
   const quantityClass = item.quantity <= 0 ? ' low' : '';
+  const selected = state.selectedIds.has(item.id);
 
   return `
-    <article class="item-card" data-id="${escapeHtml(item.id)}">
+    <article class="item-card${state.selectionMode ? ' selection-mode' : ''}${selected ? ' selected' : ''}" data-id="${escapeHtml(item.id)}"${state.selectionMode ? ` aria-selected="${selected}"` : ''}>
       <div class="item-photo">
         ${imageMarkup(item.image, item.name)}
+        ${state.selectionMode ? `
+          <label class="item-select" title="تحديد ${escapeHtml(item.name)}">
+            <input class="item-check" type="checkbox" data-id="${escapeHtml(item.id)}" ${selected ? 'checked' : ''} aria-label="تحديد ${escapeHtml(item.name)}">
+          </label>` : ''}
         <span class="qty-badge${quantityClass}">الكمية ${formatNumber(item.quantity)}</span>
       </div>
       <div class="item-body">
@@ -343,6 +442,13 @@ function renderItems() {
   const grid = $('#itemsGrid');
   const empty = $('#emptyState');
 
+  if (state.selectionMode) {
+    const visibleIds = new Set(items.map((item) => item.id));
+    for (const id of [...state.selectedIds]) {
+      if (!visibleIds.has(id)) state.selectedIds.delete(id);
+    }
+  }
+
   grid.innerHTML = items.map(itemCard).join('');
 
   if (items.length === 0) {
@@ -360,6 +466,8 @@ function renderItems() {
   $('#resultCount').textContent = state.items.length
     ? `عرض ${formatNumber(items.length)} من ${formatNumber(state.items.length)}`
     : '';
+
+  updateSelectionUI();
 }
 
 function renderAll() {
@@ -673,11 +781,278 @@ function setupDropdown(toggleSelector, menuSelector, rootSelector, onSelect) {
   });
 }
 
+/* ---------- PDF import ---------- */
+
+function pdfTool() {
+  if (!window.MakhzaniPdf) {
+    toast('تعذّر تحميل أداة PDF. أعد فتح التطبيق.', 'error');
+    return null;
+  }
+  return window.MakhzaniPdf;
+}
+
+function resetPdfDialog() {
+  pdfFiles = [];
+  pdfMerged = [];
+  pdfBusy = false;
+
+  const input = $('#pdfFileInput');
+  if (input) input.value = '';
+  $('#pdfFileList').hidden = true;
+  $('#pdfFileList').innerHTML = '';
+  $('#pdfStatus').hidden = true;
+  $('#pdfStatus').textContent = '';
+  $('#pdfPreviewWrap').hidden = true;
+  $('#pdfPreviewBody').innerHTML = '';
+  $('#pdfPreviewCount').textContent = '0 صنف';
+  $('#pdfPreviewHint').textContent = '';
+  $('#pdfCheckAll').checked = true;
+  $('#pdfCheckAll').indeterminate = false;
+  $('#pdfApplyBtn').disabled = true;
+
+  const mergeMode = document.querySelector('input[name="pdfImportMode"][value="merge"]');
+  if (mergeMode) mergeMode.checked = true;
+}
+
+function openPdfDialog() {
+  resetPdfDialog();
+  showModal($('#pdfDialog'));
+}
+
+function shortPriceLabel(label) {
+  return String(label || '').replace(/^سعر\s+/, '');
+}
+
+function renderPdfFileList() {
+  const list = $('#pdfFileList');
+  list.hidden = !pdfFiles.length;
+  list.innerHTML = pdfFiles.map((file, index) => `
+    <div class="pdf-file-card" data-file-index="${index}">
+      <div class="pdf-file-info">
+        <strong>${escapeHtml(file.fileName)}</strong>
+        <span>${formatNumber(file.pageCount)} صفحات · ${formatNumber(file.rows.length)} صنف</span>
+      </div>
+      <div class="pdf-type-switch" role="group" aria-label="نوع السعر لهذا الملف">
+        <button type="button" class="${file.priceType === 'price1' ? 'active' : ''}" data-price-type="price1">${escapeHtml(state.settings.price1)}</button>
+        <button type="button" class="${file.priceType === 'price2' ? 'active' : ''}" data-price-type="price2">${escapeHtml(state.settings.price2)}</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updatePdfPreview() {
+  const tool = pdfTool();
+  if (!tool) return;
+
+  pdfMerged = tool.mergeRows(pdfFiles);
+  const body = $('#pdfPreviewBody');
+  body.innerHTML = pdfMerged.map((item, index) => `
+    <tr>
+      <td><input class="pdf-row-check" type="checkbox" data-index="${index}" checked aria-label="تحديد ${escapeHtml(item.name)}"></td>
+      <td class="pdf-name">${escapeHtml(item.name)}</td>
+      <td>${item.quantity > 0 ? formatNumber(item.quantity) : '—'}</td>
+      <td>${item.price1 > 0 ? formatNumber(item.price1) : '—'}</td>
+      <td>${item.price2 > 0 ? formatNumber(item.price2) : '—'}</td>
+    </tr>
+  `).join('');
+
+  const price1Count = pdfMerged.filter((item) => item.price1 > 0).length;
+  const price2Count = pdfMerged.filter((item) => item.price2 > 0).length;
+  const hintParts = [];
+  hintParts.push(price1Count ? `${formatNumber(price1Count)} بسعر ${shortPriceLabel(state.settings.price1)}` : `لا توجد أسعار ${shortPriceLabel(state.settings.price1)}`);
+  if (price2Count) hintParts.push(`${formatNumber(price2Count)} بسعر ${shortPriceLabel(state.settings.price2)}`);
+  else hintParts.push(`لا توجد أسعار ${shortPriceLabel(state.settings.price2)}`);
+
+  $('#pdfPreviewCount').textContent = `${formatNumber(pdfMerged.length)} صنف`;
+  $('#pdfPreviewHint').textContent = hintParts.join(' · ');
+  $('#pdfPrice1Head').textContent = state.settings.price1;
+  $('#pdfPrice2Head').textContent = state.settings.price2;
+  $('#pdfPreviewWrap').hidden = !pdfMerged.length;
+  $('#pdfCheckAll').checked = true;
+  $('#pdfCheckAll').indeterminate = false;
+  updatePdfApplyState();
+}
+
+function updatePdfApplyState() {
+  const checks = [...document.querySelectorAll('#pdfPreviewBody .pdf-row-check')];
+  const checked = checks.filter((check) => check.checked);
+  const checkAll = $('#pdfCheckAll');
+  if (checkAll) {
+    checkAll.checked = checks.length > 0 && checked.length === checks.length;
+    checkAll.indeterminate = checked.length > 0 && checked.length < checks.length;
+  }
+  $('#pdfApplyBtn').disabled = checked.length === 0;
+}
+async function handlePdfFiles(fileList) {
+  const tool = pdfTool();
+  if (!tool || pdfBusy) return;
+
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+  const invalid = files.find((file) => file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name || ''));
+  if (invalid) {
+    toast('الملف المختار ليس PDF.', 'error');
+    return;
+  }
+
+  // Merge with existing: replace file if same name exists, else add (max 2)
+  const existing = [...pdfFiles];
+
+  pdfBusy = true;
+  $('#pdfApplyBtn').disabled = true;
+  $('#pdfPreviewWrap').hidden = true;
+  $('#pdfPreviewBody').innerHTML = '';
+
+  const status = $('#pdfStatus');
+  status.hidden = false;
+  status.textContent = 'جارٍ قراءة ملفات PDF...';
+
+  try {
+    const toAdd = [];
+    for (const file of files) {
+      const detected = tool.detectPriceType(file.name);
+      const hasWholesale = existing.some((entry) => entry.priceType === 'price1') || toAdd.some((entry) => entry.priceType === 'price1');
+      const hasRetail = existing.some((entry) => entry.priceType === 'price2') || toAdd.some((entry) => entry.priceType === 'price2');
+      const fallbackType = detected || (hasWholesale && !hasRetail ? 'price2' : (!hasWholesale && hasRetail ? 'price1' : 'price1'));
+      const result = await tool.parsePdfFile(file, detected || fallbackType);
+      if (!result.rows.length) throw new Error(`لم نجد أصنافاً في الملف: ${file.name}`);
+      // replace if same filename already present
+      const idx = existing.findIndex((e) => e.fileName === result.fileName);
+      if (idx >= 0) existing.splice(idx, 1);
+      toAdd.push(result);
+    }
+
+    const combined = [...existing, ...toAdd];
+    if (combined.length > 2) {
+      toast('يمكن استيراد ملفي جملة ومفرد فقط (حد أقصى ملفين).', 'error');
+      pdfBusy = false;
+      updatePdfApplyState();
+      return;
+    }
+
+    pdfFiles = combined;
+    renderPdfFileList();
+    updatePdfPreview();
+
+    const hasWholesale = pdfFiles.some((entry) => entry.priceType === 'price1');
+    const hasRetail = pdfFiles.some((entry) => entry.priceType === 'price2');
+    let msg = `تمت قراءة ${formatNumber(pdfFiles.length)} ملف.`;
+    if (pdfFiles.length === 2 && hasWholesale && hasRetail) {
+      msg = `تمت قراءة ملفي الجملة والمفرد (${formatNumber(pdfMerged.length)} صنف بعد الدمج). تأكد من النوع تحت كل ملف ثم استورد.`;
+    } else if (pdfFiles.length === 1 && !hasRetail) {
+      msg = `تم اختيار ملف واحد (جملة). أضف ملف المفرد الآن (زر "اختيار PDF").`;
+    } else if (pdfFiles.length === 1 && hasRetail) {
+      msg = `تم اختيار ملف واحد (مفرد). أضف ملف الجملة الآن (زر "اختيار PDF").`;
+    } else if (pdfFiles.length === 2 && (!hasWholesale || !hasRetail)) {
+      msg = `الملفان موجودان لكن أحد النوعين غير محدد بشكل صحيح. غيّر النوع تحت كل ملف (جملة/مفرد).`;
+    }
+    status.textContent = msg;
+  } catch (error) {
+    console.error(error);
+    renderPdfFileList();
+    $('#pdfPreviewWrap').hidden = pdfFiles.length === 0 || !pdfMerged.length;
+    status.textContent = error && error.message ? error.message : 'تعذّرت قراءة ملف PDF.';
+    status.classList.add('error');
+    setTimeout(() => status.classList.remove('error'), 4000);
+  } finally {
+    pdfBusy = false;
+    updatePdfApplyState();
+  }
+}
+
+function applyPdfImport() {
+  const tool = pdfTool();
+  if (!tool) return;
+
+  const selected = [...document.querySelectorAll('#pdfPreviewBody .pdf-row-check:checked')]
+    .map((check) => pdfMerged[Number(check.dataset.index)])
+    .filter(Boolean);
+
+  if (!selected.length) {
+    toast('حدد صنفاً واحداً على الأقل للاستيراد.', 'error');
+    return;
+  }
+
+  const modeInput = document.querySelector('input[name="pdfImportMode"]:checked');
+  const mode = modeInput ? modeInput.value : 'merge';
+  const previous = state.items;
+  const byKey = new Map();
+
+  for (const item of state.items) {
+    const key = tool.normalizeKey(item.name);
+    if (key && !byKey.has(key)) byKey.set(key, item);
+  }
+
+  let added = 0;
+  let updated = 0;
+  const next = [...state.items];
+
+  for (const row of selected) {
+    const key = tool.normalizeKey(row.name);
+    const existing = key ? byKey.get(key) : null;
+
+    if (existing) {
+      if (mode === 'new') continue;
+      const index = next.findIndex((item) => item.id === existing.id);
+      if (index === -1) continue;
+
+      const current = next[index];
+      next[index] = {
+        ...current,
+        quantity: Number.isFinite(row.quantity) && row.quantity >= 0 ? row.quantity : current.quantity,
+        price1: row.price1 > 0 ? row.price1 : current.price1,
+        price2: row.price2 > 0 ? row.price2 : current.price2,
+        updatedAt: new Date().toISOString()
+      };
+      updated += 1;
+    } else {
+      const item = normalizeItem({
+        name: row.name,
+        quantity: row.quantity,
+        price1: row.price1,
+        price2: row.price2
+      });
+      if (item) {
+        next.unshift(item);
+        if (key) byKey.set(key, item);
+        added += 1;
+      }
+    }
+  }
+
+  state.items = next;
+
+  if (!persistItems()) {
+    state.items = previous;
+    return;
+  }
+
+  renderAll();
+  $('#pdfDialog').close();
+
+  if (!added && !updated) {
+    toast('لا توجد أصناف جديدة أو تغييرات للاستيراد.');
+  } else {
+    toast(`تم استيراد ${formatNumber(added)} صنفاً جديداً وتحديث ${formatNumber(updated)} صنفاً.`);
+  }
+}
+
 /* ---------- Events ---------- */
 
 function bindEvents() {
   $('#addBtn').addEventListener('click', () => openItemDialog());
   $('#emptyAddBtn').addEventListener('click', () => openItemDialog());
+  $('#selectModeBtn').addEventListener('click', () => setSelectionMode(true));
+  $('#cancelSelectionBtn').addEventListener('click', () => setSelectionMode(false));
+  $('#deleteSelectedBtn').addEventListener('click', deleteSelectedItems);
+  $('#deleteAllBtn').addEventListener('click', deleteAllItems);
+  $('#selectAllItems').addEventListener('change', (event) => {
+    for (const item of visibleItems()) {
+      if (event.target.checked) state.selectedIds.add(item.id);
+      else state.selectedIds.delete(item.id);
+    }
+    renderItems();
+  });
   $('#itemForm').addEventListener('submit', saveItem);
   $('#settingsForm').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -696,6 +1071,16 @@ function bindEvents() {
   });
 
   $('#itemsGrid').addEventListener('click', (event) => {
+    if (state.selectionMode) {
+      const card = event.target.closest('.item-card');
+      if (!card || event.target.closest('.item-select')) return;
+      const checkbox = card.querySelector('.item-check');
+      if (!checkbox) return;
+      checkbox.checked = !checkbox.checked;
+      setItemSelected(card.dataset.id, checkbox.checked);
+      return;
+    }
+
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const card = button.closest('.item-card');
@@ -703,6 +1088,11 @@ function bindEvents() {
     if (!item) return;
     if (button.dataset.action === 'edit') openItemDialog(item);
     if (button.dataset.action === 'delete') deleteItem(item);
+  });
+
+  $('#itemsGrid').addEventListener('change', (event) => {
+    if (!event.target.classList.contains('item-check')) return;
+    setItemSelected(event.target.dataset.id, event.target.checked);
   });
 
   $('#imageInput').addEventListener('change', (event) => {
@@ -745,6 +1135,33 @@ function bindEvents() {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeDropdowns();
   });
+
+  $('#pdfBtn').addEventListener('click', openPdfDialog);
+  $('#pdfFileInput').addEventListener('change', (event) => {
+    const files = Array.from(event.target.files || []);
+    handlePdfFiles(files);
+    event.target.value = '';
+  });
+  $('#pdfFileList').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-price-type]');
+    const card = button && button.closest('[data-file-index]');
+    if (!button || !card) return;
+    const file = pdfFiles[Number(card.dataset.fileIndex)];
+    if (!file) return;
+    file.priceType = button.dataset.priceType;
+    renderPdfFileList();
+    updatePdfPreview();
+  });
+  $('#pdfPreviewBody').addEventListener('change', (event) => {
+    if (event.target.classList.contains('pdf-row-check')) updatePdfApplyState();
+  });
+  $('#pdfCheckAll').addEventListener('change', (event) => {
+    document.querySelectorAll('#pdfPreviewBody .pdf-row-check').forEach((check) => {
+      check.checked = event.target.checked;
+    });
+    updatePdfApplyState();
+  });
+  $('#pdfApplyBtn').addEventListener('click', applyPdfImport);
 
   $('#exportBtn').addEventListener('click', exportBackup);
   $('#importBtn').addEventListener('click', () => $('#importFile').click());

@@ -1,8 +1,8 @@
 {
   "name": "makhzani",
   "productName": "مخزني",
-  "version": "1.0.0",
-  "description": "تطبيق عربي لإدارة المخزون والأصناف والأسعار",
+  "version": "1.2.1",
+  "description": "تطبيق عربي لإدارة المخزون والأصناف والأسعار مع استيراد قوائم الأسعار من PDF",
   "main": "main.js",
   "author": "Arixx",
   "license": "MIT",
@@ -26,10 +26,12 @@
       "index.html",
       "styles.css",
       "app.js",
+      "pdf-import.js",
       "main.js",
       "icon.svg",
       "manifest.json",
-      "icons/**/*"
+      "icons/**/*",
+      "vendor/**/*"
     ],
     "linux": {
       "target": [

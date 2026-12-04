@@ -1,7 +1,7 @@
 {
   "name": "مخزني — مدير المخزون",
   "short_name": "مخزني",
-  "description": "تطبيق عربي لإدارة المخزون والأصناف والأسعار",
+  "description": "تطبيق عربي لإدارة المخزون والأصناف والأسعار مع استيراد قوائم الأسعار من PDF",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./index.html",
@@ -11,8 +11,21 @@
   "background_color": "#f5f2ea",
   "theme_color": "#0d6b5a",
   "icons": [
-    { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    {
+      "src": "icons/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
   ]
 }

@@ -88,6 +88,11 @@ function buildMenu() {
           click: () => runInPage("document.querySelector('#searchInput').focus();")
         },
         {
+          label: 'استيراد أسعار من PDF',
+          accelerator: 'CmdOrCtrl+Shift+P',
+          click: () => runInPage("document.querySelector('#pdfBtn').click();")
+        },
+        {
           label: 'تصدير نسخة احتياطية',
           accelerator: 'CmdOrCtrl+Shift+E',
           click: () => runInPage("document.querySelector('#exportBtn').click();")
