@@ -176,10 +176,14 @@ function persistSettings() {
 
 /* ---------- Rendering ---------- */
 
+const APP_VERSION = '1.2.3';
+
 function applyTheme() {
   document.documentElement.setAttribute('data-theme', state.settings.theme === 'dark' ? 'dark' : 'light');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', state.settings.theme === 'dark' ? '#0f1917' : '#0d6b5a');
+  const v = document.getElementById('appVersionLabel');
+  if (v) v.textContent = APP_VERSION;
 }
 
 function categories() {
