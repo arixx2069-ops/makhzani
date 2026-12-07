@@ -37,6 +37,8 @@ const numberFormatter = new Intl.NumberFormat('ar-IQ', {
 
 /* ---------- Helpers ---------- */
 
+const isNative = () => Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -91,6 +93,13 @@ function normalizeItem(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const name = String(raw.name || '').trim();
   if (!name) return null;
+  const img = typeof raw.image === 'string' ? raw.image : null;
+  let image = null;
+  if (img && (img.startsWith('data:image/') || img.startsWith('file:') || img.startsWith('http://') || img.startsWith('https://'))) {
+    image = img;
+  } else if (img && img.startsWith('makhzani-img:')) {
+    image = img; // resolved later
+  }
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : createId(),
     name,
@@ -99,7 +108,7 @@ function normalizeItem(raw) {
     price1: toNumber(raw.price1, 0),
     price2: toNumber(raw.price2, 0),
     note: String(raw.note || '').trim(),
-    image: typeof raw.image === 'string' && raw.image.startsWith('data:image/') ? raw.image : null,
+    image,
     createdAt: raw.createdAt || new Date().toISOString(),
     updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString()
   };
@@ -373,9 +382,31 @@ function priceLabels() {
   $('#price2Field > span').textContent = state.settings.price2;
 }
 
+const imageUrlCache = new Map();
+
+async function resolveImageSrc(image) {
+  if (!image) return null;
+  if (!image.startsWith('makhzani-img:')) return image;
+  if (imageUrlCache.has(image)) return imageUrlCache.get(image);
+  if (!isNative()) return null;
+  try {
+    const filename = image.slice('makhzani-img:'.length);
+    const { Filesystem } = window.Capacitor.Plugins;
+    const file = await Filesystem.readFile({ path: filename, directory: 'DATA' });
+    const data = typeof file.data === 'string' ? file.data : '';
+    const uri = `data:image/jpeg;base64,${data}`;
+    imageUrlCache.set(image, uri);
+    return uri;
+  } catch (e) {
+    console.warn('resolve image failed', e);
+    return null;
+  }
+}
+
 function imageMarkup(image, name) {
   if (image) {
-    return `<img src="${escapeHtml(image)}" alt="${escapeHtml(name)}" loading="lazy">`;
+    const src = escapeHtml(image);
+    return `<img src="${src}" alt="${escapeHtml(name)}" loading="lazy" data-mkimg="${src.startsWith('makhzani-img:') ? src : ''}">`;
   }
   return `
     <div class="photo-placeholder" aria-hidden="true">
@@ -468,6 +499,12 @@ function renderItems() {
     : '';
 
   updateSelectionUI();
+  if (isNative()) {
+    grid.querySelectorAll('img[data-mkimg^="makhzani-img:"]').forEach((img) => {
+      const key = img.getAttribute('data-mkimg');
+      resolveImageSrc(key).then((u) => { if (u) img.src = u; });
+    });
+  }
 }
 
 function renderAll() {
@@ -536,7 +573,16 @@ function renderPhotoPreview() {
   const preview = $('#photoPreview');
   if (pendingImage) {
     preview.classList.add('has-image');
-    preview.innerHTML = `<img src="${escapeHtml(pendingImage)}" alt="معاينة الصورة">`;
+    const src = pendingImage.startsWith('makhzani-img:') ? '' : escapeHtml(pendingImage);
+    if (pendingImage.startsWith('makhzani-img:')) {
+      preview.innerHTML = `<img alt="معاينة الصورة" data-pending-native="1">`;
+      resolveImageSrc(pendingImage).then((u) => {
+        const img = preview.querySelector('img');
+        if (img && u) img.src = u;
+      });
+    } else {
+      preview.innerHTML = `<img src="${src}" alt="معاينة الصورة">`;
+    }
   } else {
     preview.classList.remove('has-image');
     preview.innerHTML = `
@@ -575,7 +621,7 @@ function openItemDialog(item = null) {
   setTimeout(() => $('#fieldName').focus(), 40);
 }
 
-function saveItem(event) {
+async function saveItem(event) {
   event.preventDefault();
 
   const name = $('#fieldName').value.trim();
@@ -586,15 +632,47 @@ function saveItem(event) {
   }
 
   const existing = editingId ? state.items.find((item) => item.id === editingId) : null;
+  const itemId = existing ? existing.id : createId();
+  let imageToStore = pendingImage;
+
+  if (isNative() && pendingImage && pendingImage.startsWith('data:image/')) {
+    try {
+      const { Filesystem } = window.Capacitor.Plugins;
+      const filename = `img_${itemId}.jpg`;
+      const base64Data = pendingImage.split(',')[1] || '';
+      await Filesystem.writeFile({
+        path: filename,
+        data: base64Data,
+        directory: 'DATA'
+      });
+      imageToStore = `makhzani-img:${filename}`;
+    } catch (err) {
+      console.error(err);
+      toast('تعذّر حفظ الصورة على الجهاز.', 'error');
+      return;
+    }
+  } else if (isNative() && !pendingImage && existing && existing.image && existing.image.startsWith('makhzani-img:')) {
+    try {
+      const { Filesystem } = window.Capacitor.Plugins;
+      const filename = existing.image.slice('makhzani-img:'.length);
+      await Filesystem.deleteFile({ path: filename, directory: 'DATA' });
+    } catch (e) { /* ignore */ }
+    imageToStore = null;
+  } else if (!isNative()) {
+    imageToStore = pendingImage;
+  } else if (isNative() && pendingImage && pendingImage.startsWith('makhzani-img:')) {
+    imageToStore = pendingImage;
+  }
+
   const item = {
-    id: existing ? existing.id : createId(),
+    id: itemId,
     name,
     category: $('#fieldCategory').value.trim(),
     quantity: toNumber($('#fieldQuantity').value, 0),
     price1: toNumber($('#fieldPrice1').value, 0),
     price2: toNumber($('#fieldPrice2').value, 0),
     note: $('#fieldNote').value.trim(),
-    image: pendingImage,
+    image: imageToStore,
     createdAt: existing ? existing.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
